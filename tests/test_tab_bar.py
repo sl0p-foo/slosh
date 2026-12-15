@@ -88,11 +88,12 @@ def test_left_sidebar_reserves_columns():
         )
         p = s.pane(0)
         check("panes give up the sidebar's columns", p["x"] >= W, str(p["x"]))
-        # rows 20, status line on 19, the frame's bottom line on 18.
+        # rows 20: the gap's air on 19, the status line on 18 (it floats in
+        # the gap), the frame's bottom line on 17 -- level with the panes'.
         check(
             "the pane count moved to the sidebar's bottom",
-            "1 pane" in _row(snap, 17),
-            repr(_row(snap, 17)),
+            "1 pane" in _row(snap, 16),
+            repr(_row(snap, 16)),
         )
 
 
@@ -1131,12 +1132,17 @@ def test_the_sidebar_is_framed_like_a_pane():
     with Session(SH, cols=90, rows=20, config=LEFT) as s:
         s.settle(40)
         snap = s.snapshot()
-        top, bottom = snap.line(1), snap.line(18)
+        top, bottom = snap.line(1), snap.line(17)
         check("a frame runs round the list", top[0] in "\u256d\u250c", repr(top[:W]))
         check(
             "...closed at the bottom, above the status line",
             bottom[0] in "\u2570\u2514",
             repr(bottom[:W]),
+        )
+        check(
+            "...on the panes' own bottom row, not the status line's",
+            snap.line(17)[s.pane(0)["x"]] in "\u2570\u2514" and snap.line(18)[0] == " ",
+            repr(snap.line(18)[:W]),
         )
         check(
             "and the list sits inside it",

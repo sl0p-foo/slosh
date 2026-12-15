@@ -2278,9 +2278,14 @@ void draw_tab_sidebar(app_t *a, screen_t *s) {
   uint16_t sw = app_tab_bar_cols(a);
   uint16_t x = left ? 0 : (uint16_t)(s->cols > sw ? s->cols - sw : 0);
   uint16_t top = CFG.compact ? 0 : CFG.gap; /* the strip's own row rule */
-  uint16_t limit = (uint16_t)(s->rows > (CFG.status_line ? 1 : 0)
-                                  ? s->rows - (CFG.status_line ? 1 : 0)
-                                  : 0);
+  /* The bottom mirrors the top: the same air under the sidebar as over it,
+   * and the status line's row above that, which is where the panes stop too
+   * (tab_area). Leaving the gap out put the frame's bottom line on the status
+   * line's own row, one below the panes', where the line's text then printed
+   * straight through it. Compact has no air, so this is the old arithmetic. */
+  uint16_t below =
+      (uint16_t)((CFG.compact ? 0 : CFG.gap) + (CFG.status_line ? 1 : 0));
+  uint16_t limit = (uint16_t)(s->rows > below ? s->rows - below : 0);
 
   /* The frame, when asked for: the sidebar framed the way panes are framed,
    * so it reads as part of the chrome rather than as text floating beside
