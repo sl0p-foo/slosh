@@ -1838,6 +1838,39 @@ static void pad_cells(char *text, size_t cap, uint16_t w) {
   }
 }
 
+/* What a tab is called on screen: its name, else its purpose, else the
+ * directory its focused pane is in. Shared by the cell and by the hover hint,
+ * which is where a slim sidebar -- numbers only -- still tells you which tab
+ * a number is; two derivations would be two answers. `buf` holds the derived
+ * one; the result may point into the tab instead, and is "" for none. */
+const char *tab_display_name(app_t *a, size_t i, char *buf, size_t cap) {
+  tab_t *t = &a->tabs[i];
+  const char *nm = t->name[0] ? t->name : (t->purpose[0] ? t->purpose : "");
+  /* An unnamed tab borrows the name of the directory its focused pane is in
+   * -- the kernel's answer, so a `cd` moves the label with you. The focused
+   * pane rather than any consensus of the tab's panes: when they disagree,
+   * the one you are typing into is what the tab is about, and a rule anyone
+   * can predict beats a cleverer one nobody can. Derived at draw time and
+   * never stored, so a real name or a purpose wins the moment one exists. */
+  if (!nm[0]) {
+    node_t *f = t->focus ? t->focus : first_leaf_of(t->root);
+    char path[PATH_MAX];
+    const char *cwd =
+        f && f->pane ? live_cwd(f->pane, path, sizeof path) : NULL;
+    if (cwd && cwd[0]) {
+      const char *home = getenv("HOME");
+      if (home && home[0] && strcmp(cwd, home) == 0) {
+        nm = "~";
+      } else {
+        const char *base = strrchr(cwd, '/');
+        snprintf(buf, cap, "%s", base && base[1] ? base + 1 : cwd);
+        nm = buf;
+      }
+    }
+  }
+  return nm;
+}
+
 /* One tab's cell, wherever the strip lives. Paints the label at (x, y) under
  * the shared rules -- active weight, hover colour, the rename editor, the
  * bell, the drop target -- and registers the hit. `max_w` is 0 for the top
@@ -1848,30 +1881,8 @@ static uint16_t draw_tab_cell(app_t *a, screen_t *s, size_t i, uint16_t x,
                               uint16_t y, uint16_t max_w, bool dragging_pane) {
   tab_t *t = &a->tabs[i];
   char label[96];
-  const char *nm = t->name[0] ? t->name : (t->purpose[0] ? t->purpose : "");
-  /* An unnamed tab borrows the name of the directory its focused pane is in
-   * -- the kernel's answer, so a `cd` moves the label with you. The focused
-   * pane rather than any consensus of the tab's panes: when they disagree,
-   * the one you are typing into is what the tab is about, and a rule anyone
-   * can predict beats a cleverer one nobody can. Derived at draw time and
-   * never stored, so a real name or a purpose wins the moment one exists. */
   char derived[80];
-  if (!nm[0]) {
-    node_t *f = t->focus ? t->focus : first_leaf_of(t->root);
-    char buf[PATH_MAX];
-    const char *cwd = f && f->pane ? live_cwd(f->pane, buf, sizeof buf) : NULL;
-    if (cwd && cwd[0]) {
-      const char *home = getenv("HOME");
-      if (home && home[0] && strcmp(cwd, home) == 0) {
-        nm = "~";
-      } else {
-        const char *base = strrchr(cwd, '/');
-        snprintf(derived, sizeof derived, "%s",
-                 base && base[1] ? base + 1 : cwd);
-        nm = derived;
-      }
-    }
-  }
+  const char *nm = tab_display_name(a, i, derived, sizeof derived);
   /* A pane that rang in a tab you are not looking at is invisible without
    * this, and that is the case the whole indicator exists for. */
   bool rang = CFG.bell_indicator && tab_has_bell(t);
@@ -1894,9 +1905,19 @@ static uint16_t draw_tab_cell(app_t *a, screen_t *s, size_t i, uint16_t x,
   uint16_t padl = max_w ? CFG.tab_pad_left : 1;
   uint16_t padr = max_w ? CFG.tab_pad_right : 1;
 
+  /* tab_bar_slim: the row is the number and the bell and nothing else. The
+   * number is right-aligned to the widest one, so 9 and 10 end in the same
+   * column, and the bell takes the right padding after it rather than a
+   * space of its own -- the width was summed that way (app_tab_bar_cols),
+   * so the mark lands one space after the number whatever the padding. */
+  bool slim = max_w && CFG.tab_bar_slim;
+  int digits = 1;
+  for (size_t n = a->ntabs; n >= 10; n /= 10) digits++;
+  uint16_t bell_tail = slim ? padr : 1;
+
   char idx[16] = "";
   bool right_idx = false;
-  if (max_w && !editing && CFG.tab_bar_index == TAB_INDEX_RIGHT) {
+  if (max_w && !slim && !editing && CFG.tab_bar_index == TAB_INDEX_RIGHT) {
     snprintf(idx, sizeof idx, "%zu%*s", i + 1, (int)padr, "");
     uint16_t iw = (uint16_t)cells(idx);
     right_idx = max_w >= (uint16_t)(iw + 5);
@@ -1906,6 +1927,8 @@ static uint16_t draw_tab_cell(app_t *a, screen_t *s, size_t i, uint16_t x,
   if (editing)
     snprintf(label, sizeof label, "%*s%s\u2588%*s", (int)padl, "",
              a->rename_buf, (int)padr, "");
+  else if (slim)
+    snprintf(label, sizeof label, "%*s%*zu", (int)padl, "", digits, i + 1);
   else if (right_idx)
     snprintf(label, sizeof label, "%*s%s", (int)padl, "", nm[0] ? nm : "");
   else if (nm[0])
@@ -1922,7 +1945,7 @@ static uint16_t draw_tab_cell(app_t *a, screen_t *s, size_t i, uint16_t x,
   if (max_w) {
     uint16_t budget = max_w;
     if (rang) {
-      uint16_t bw = (uint16_t)(cells(CFG.bell_mark) + 1);
+      uint16_t bw = (uint16_t)(cells(CFG.bell_mark) + bell_tail);
       budget = budget > bw ? (uint16_t)(budget - bw) : 0;
     }
     if (right_idx) {
@@ -1934,6 +1957,14 @@ static uint16_t draw_tab_cell(app_t *a, screen_t *s, size_t i, uint16_t x,
      * no way to know otherwise. The cell comes back as padding below, so the
      * plate is still unbroken. */
     uint16_t cut = right_idx && budget ? (uint16_t)(budget - 1) : budget;
+    /* The slim bar's editor is a few cells wide, and the end of what you are
+     * typing -- the caret -- is the part you need to see, so it is the start
+     * that scrolls off. */
+    while (slim && editing && label[0] && cells(label) > cut) {
+      size_t skip = 1;
+      while ((label[skip] & 0xc0) == 0x80) skip++;
+      memmove(label, label + skip, strlen(label + skip) + 1);
+    }
     while (label[0] && cells(label) > cut) {
       size_t len = strlen(label);
       do len--;
@@ -1969,7 +2000,7 @@ static uint16_t draw_tab_cell(app_t *a, screen_t *s, size_t i, uint16_t x,
    * an indicator you have to already be looking for. */
   if (rang) {
     char mark[24];
-    snprintf(mark, sizeof mark, "%s ", CFG.bell_mark);
+    snprintf(mark, sizeof mark, "%s%*s", CFG.bell_mark, (int)bell_tail, "");
     w = (uint16_t)(w + screen_text(s, (uint16_t)(x + w), y, mark, BELL_C,
                                    active ? TAB_ACTIVE_BG : TAB_IDLE_BG,
                                    ATTR_BOLD));
@@ -2295,7 +2326,11 @@ void draw_tab_sidebar(app_t *a, screen_t *s) {
    * few rows or columns to afford the lines, and the frame is dropped
    * before the list is: chrome must not displace what it is chrome for. */
   uint16_t cx = x, cw = sw;
-  bool chrome = CFG.tab_bar_chrome && limit > (uint16_t)(top + 3) && sw >= 6;
+  /* A slim bar was measured with its frame in it, so the frame always has
+   * the columns it was given; only the wide bar's narrowing can starve it. */
+  bool slim = CFG.tab_bar_slim;
+  bool chrome =
+      CFG.tab_bar_chrome && limit > (uint16_t)(top + 3) && sw >= (slim ? 3 : 6);
   if (chrome) {
     rect_t in;
     in.y = (uint16_t)(top + 1);
@@ -2341,23 +2376,30 @@ void draw_tab_sidebar(app_t *a, screen_t *s) {
    * one cell to sit under the labels' own leading space -- at cx exactly, the
    * count reads flush against whatever the column starts with: the screen
    * edge, the compact ring's corner, or the frame's own line. */
+  /* Measured against what is left of the row after the indent, not the whole
+   * row: the text starts at ix, and a count that "fit" the row from cx would
+   * run off the end of it into the panes. The slim bar has no room for the
+   * words and leaves the count to the status line's `pane n/m`. */
+  uint16_t iw = (uint16_t)(cx + cw > ix ? cx + cw - ix : 0);
   char info[64];
   size_t np = app_pane_count(a);
   snprintf(info, sizeof info, "%zu pane%s", np, np == 1 ? "" : "s");
-  if (limit > y && (uint16_t)(strlen(info) + 1) <= cw) {
+  if (!slim && limit > y && strlen(info) <= iw) {
     limit--;
     screen_text(s, ix, limit, info, TAB_COUNT, NO_COLOR, 0);
   }
   if (a->prefix) { /* the prefix is a mode: say so, and say which key */
     char pfx[24];
     config_chord_name(CFG.prefix_key, CFG.prefix_mods, pfx, sizeof pfx);
-    if (limit > y && (uint16_t)(cells(pfx) + 1) <= cw) {
+    if (limit > y && cells(pfx) <= iw) {
       limit--;
       screen_text(s, ix, limit, pfx, PREFIX_FG, PREFIX_BG, ATTR_BOLD);
     }
   }
 
-  uint16_t cap = CFG.tab_bar_status;
+  /* No statuses on a slim bar: a column a few cells wide has nowhere to put
+   * a sentence, and the point of it is that there is nothing but numbers. */
+  uint16_t cap = slim ? 0 : CFG.tab_bar_status;
   if (cap > 16) cap = 16; /* the collector keeps no more than that */
   /* A row the button will want, so the statuses cannot spend it. The pad is
    * not reserved: it already gives itself up a cell at a time. */

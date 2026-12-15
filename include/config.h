@@ -380,6 +380,13 @@ typedef struct {
    * over the width question entirely: the sidebar is tab_bar_width or it is
    * on top, nothing in between, so the cutoff is exactly where you put it. */
   uint16_t tab_bar_collapse;
+  /* A sidebar that is only a column of numbers: each tab's index and its
+   * bell, and nothing else -- no name, no statuses, no pane count. The
+   * width stops being tab_bar_width and becomes what those take (the
+   * frame, tab_bar_padding, the widest index and the bell's mark), so the
+   * panes get everything else. The name is still a hover away: the hint
+   * under the pointer says which tab a number is. Sidebars only. */
+  bool tab_bar_slim;
   /* Where a tab's number goes (TAB_INDEX_*). A sidebar row is wider than the
    * name on it, and `1:api` spends the start of every row on a number nobody
    * reads until they want to press it -- against the right edge the names all

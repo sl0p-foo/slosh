@@ -349,7 +349,41 @@ static void layout_node(node_t *n, rect_t r, layout_ctx_t *ctx) {
  *
  * Zero when what is left is narrower than the bar is worth: the caller reads
  * that as "no room for a sidebar at all" and puts the strip back on top. */
+/* tab_bar_slim's width: not a number anybody configures but the sum of what a
+ * row of it holds -- the frame's own columns, the padding, the widest index
+ * and the bell's mark with the space before it -- so a narrower mark or less
+ * padding is a narrower bar without a second knob to keep in step. The bell
+ * is reserved whether or not anything has rung: a bar that widened when a
+ * pane rang would reflow every pane beside it, which is a bell nobody wants.
+ * The `+` row is the one thing wider than a tab can be (a long newtab_mark),
+ * and it is room the button gets rather than a mark painted over a pane. */
+static uint16_t tab_bar_slim_cols(const app_t *a) {
+  uint16_t digits = 1;
+  for (size_t n = a ? a->ntabs : 1; n >= 10; n /= 10) digits++;
+  uint16_t row = digits;
+  if (CFG.bell_indicator && CFG.bell_mark[0])
+    row = (uint16_t)(row + 1 + cells(CFG.bell_mark));
+  if (CFG.newtab_button && CFG.newtab_mark[0]) {
+    uint16_t btn = (uint16_t)(cells(CFG.newtab_mark) + 1);
+    if (btn > row + CFG.tab_pad_right)
+      row = (uint16_t)(btn - CFG.tab_pad_right);
+  }
+  uint16_t w = (uint16_t)(row + CFG.tab_pad_left + CFG.tab_pad_right);
+  if (CFG.tab_bar_chrome) w = (uint16_t)(w + (CFG.compact ? 1 : 2));
+  return w;
+}
+
 uint16_t app_tab_bar_cols(const app_t *a) {
+  if (CFG.tab_bar_slim) {
+    /* Already as narrow as it can be, so there is nothing to shrink to: it
+     * fits, or it goes on top. Same two rules as the wide bar otherwise --
+     * the configured cutoff if there is one, else the panes' floor. */
+    uint16_t w = tab_bar_slim_cols(a);
+    if (!a) return w;
+    if (CFG.tab_bar_collapse)
+      return (unsigned)a->cols >= (unsigned)w + CFG.tab_bar_collapse ? w : 0;
+    return (unsigned)a->cols >= (unsigned)w + CFG.min_pane_cols + 4 ? w : 0;
+  }
   uint16_t w = CFG.tab_bar_width;
   if (w < TAB_BAR_MIN) w = TAB_BAR_MIN;
   if (w > TAB_BAR_MAX) w = TAB_BAR_MAX;

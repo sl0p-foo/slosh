@@ -150,6 +150,19 @@ does not narrow first.
 \fBtab_bar_width\fR.
 The too-short fallback still applies either way.
 .TP
+.BI tab_bar_slim\  bool
+A sidebar of numbers: each row is the tab's index and, when a pane in it
+rang, \fBbell_mark\fR \(em no name, no statuses, no pane count.
+The width is no longer \fBtab_bar_width\fR but the sum of what a row holds:
+the frame, \fBtab_bar_padding\fR, the widest index, and the bell's mark
+with a space before it, reserved whether or not anything rang so a bell
+never moves a pane.
+Indices are right-aligned, and hovering one names its tab in the status
+line's hint.
+It does not narrow on a small terminal; it fits, or the strip goes to
+\fBtop\fR.
+Off by default. Sidebars only.
+.TP
 .BI tab_bar_padding\  n\ ...
 Air inside a sidebar, between its frame and the list, per side and in
 cells: 1, 2 or 4 values in CSS order, like

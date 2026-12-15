@@ -335,6 +335,15 @@ tab_bar_padding 0 1 0 2   // top right bottom left
 // for.
 tab_bar_index "right"
 
+// A *sidebar* that is only a column of numbers: each row is the tab's index
+// and its bell, and the names, the statuses and the pane count are gone. The
+// width is then not `tab_bar_width` but whatever a row holds -- the frame,
+// `tab_bar_padding`, the widest index and `bell_mark` -- so `tab_bar_padding
+// 0 1` and a one-cell bell mark are how to make it slimmer still. The bell's
+// columns are held whether or not anything rang, so a bell never moves a
+// pane. A tab's name is still a hover away, in the status line's hint.
+tab_bar_slim false
+
 // The line along the bottom: which session and tab you are in, what the
 // focused pane calls itself, and whether it is in a state worth knowing about
 // - scrolled back, on an alternate screen, or not started yet. On the right it

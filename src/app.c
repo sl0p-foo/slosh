@@ -505,8 +505,22 @@ static const char *hint_for(app_t *a, const char *action) {
   if (strncmp(action, "open:", 5) == 0) return "go to this project";
   /* Not "click to switch": that is the one of the three nobody needs telling.
    * Same rule as a pane's title, which advertises the rename and the drag. */
-  if (strncmp(action, "tab:", 4) == 0)
+  if (strncmp(action, "tab:", 4) == 0) {
+    /* A slim sidebar is numbers only, so the hint is where the name went:
+     * pointing at a number says which tab it is. The drag is dropped to make
+     * room -- the name is what you cannot find out any other way. */
+    if (CFG.tab_bar_slim && app_tab_bar_side(a) != TAB_BAR_TOP)
+      for (size_t i = 0; i < a->ntabs; i++) {
+        if (a->tabs[i].id != id) continue;
+        static char named[160];
+        char buf[80];
+        const char *nm = tab_display_name(a, i, buf, sizeof buf);
+        if (!nm[0]) break;
+        snprintf(named, sizeof named, "%s \u00b7 double-click to rename", nm);
+        return named;
+      }
     return "double-click to rename \u00b7 drag to reorder";
+  }
   if (strcmp(action, "newtab") == 0) return "new tab";
   return NULL; /* a pane's own content, and anything not worth a word */
 }

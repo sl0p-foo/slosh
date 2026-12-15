@@ -56,6 +56,7 @@ The strip of tabs sits along the top by default. It does not have to:
 tab_bar_side "left"   // or "right"; "top" is the default
 tab_bar_width 18      // columns the sidebar takes, at most
 tab_bar_collapse 0    // top row when fewer columns are left beside it; 0 = auto
+tab_bar_slim false    // numbers and bells only, no names or statuses
 tab_bar_index "right" // the tab number at the far end; "prefix" is 1:name
 tab_bar_padding 0 1 0 2 // air inside it, in cells: top right bottom left
 tab_bar_pad 0         // ...or just the top of that, the older name
@@ -95,6 +96,20 @@ outright: the sidebar stays exactly `tab_bar_width` wide while at least 60
 columns are left beside it, and goes to the top row the moment there are
 fewer. No narrowing, no third-of-the-screen rule — one number. 0 (the default)
 is the automatic behaviour above.
+
+**`tab_bar_slim true` makes the sidebar a column of numbers.** Each row is the
+tab's index and, when a pane in it rang, the bell's mark; the name, the
+statuses and the pane count go, and the width stops being `tab_bar_width` and
+becomes what is left: the frame, `tab_bar_padding`, the widest index and the
+bell's columns, held whether or not anything has rung, so a bell never moves a
+pane. With the defaults that is ten columns; `tab_bar_padding 0 1` and a
+one-cell `bell_mark` take it to seven. The tenth tab adds a column for the
+second digit, and the numbers stay right-aligned. The names are a hover away:
+pointing at a number puts its tab's name in the status line's hint. Clicking,
+dragging and renaming work as in the wide bar — the rename editor scrolls so
+the end you are typing stays in view. A slim bar is already as narrow as it
+gets, so it does not shrink on a small terminal: it fits beside `min_pane`
+(or `tab_bar_collapse`'s columns, if you set that), or the strip goes on top.
 
 Height counts too: a sidebar spends a
 row per tab, so a wide but short terminal runs out of list before it runs out

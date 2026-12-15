@@ -1451,6 +1451,160 @@ def test_tab_bar_collapse_is_the_cutoff_said_outright():
         )
 
 
+# tab_bar_slim with the defaults: frame 1 + padding 2 + one digit + a space and
+# the bell's three-cell mark + padding 1 + frame 1 = 10 columns, the bell's
+# columns held whether or not anything rang.
+SLIM = _cfg('tab_bar_side "left"\ntab_bar_slim true\n')
+SLIM_W = 10
+BELL_MARK = "[!]"
+
+
+def test_slim_is_numbers_and_no_names():
+    """The sidebar as a column of numbers: as wide as an index and a bell take,
+    with the name, the statuses and the pane count all gone -- and the panes
+    given every column that was holding them."""
+    with Session(SH, cols=90, rows=20, config=SLIM) as s:
+        s.settle(30)
+        _named(s)
+        _status(s, "building")
+        s.api("new-tab")
+        s.settle(30)
+        snap = s.snapshot()
+        row = _row(snap, Y0)[: SLIM_W - 2]
+        check("a row is its number", row.split() == ["1"], repr(row))
+        check("...and not its name", TAB not in snap.line(Y0), repr(snap.line(Y0)))
+        check(
+            "the next tab is the next row, with no status between them",
+            _row(snap, Y0 + 1)[: SLIM_W - 2].split() == ["2"],
+            repr(_row(snap, Y0 + 1)),
+        )
+        check(
+            "the status is not drawn anywhere",
+            "building" not in snap.screen(),
+            "",
+        )
+        check(
+            "nor the pane count",
+            not any("pane" in snap.line(y)[:SLIM_W] for y in range(20)),
+            "",
+        )
+        check(
+            "the whole row is still the target",
+            snap.hit_at(CX + SLIM_W - 3, Y0) == "tab:1",
+            str(snap.hit_at(CX + SLIM_W - 3, Y0)),
+        )
+        check(
+            "the frame closes at the measured width",
+            snap.line(Y0)[SLIM_W - 1] == "\u2502",
+            repr(snap.line(Y0)[: SLIM_W + 2]),
+        )
+        check(
+            "the + is still there, a pad row under the list",
+            snap.hit_at(CX, Y0 + 2 + NT_PAD) == "newtab",
+            str(snap.hit_at(CX, Y0 + 2 + NT_PAD)),
+        )
+        check(
+            "and the panes have the rest",
+            s.focused()["x"] - 2 == SLIM_W,
+            str(s.focused()["x"]),
+        )
+
+
+def test_slim_keeps_the_bell():
+    """The one thing besides the number a slim row says: that a pane in it
+    rang. In the columns reserved for it, so ringing moves nothing."""
+    with Session(SH, cols=90, rows=20, config=SLIM) as s:
+        s.settle(30)
+        first = s.panes()[0]["id"]
+        s.api("new-tab")
+        s.settle(30)
+        x0 = s.pane(0)["x"]
+        s.raw(r"\x07")
+        s.settle(30)
+        s.api("focus", id=first)
+        s.until(lambda snap: BELL_MARK in snap.line(Y0 + 1))
+        snap = s.snapshot()
+        row = _row(snap, Y0 + 1)[: SLIM_W - 2]
+        check("the tab that rang says so", row.split() == ["2", BELL_MARK], repr(row))
+        check(
+            "one space after its number",
+            row.index(BELL_MARK) == row.index("2") + 2,
+            repr(row),
+        )
+        check(
+            "and the tab that did not, does not",
+            BELL_MARK not in snap.line(Y0),
+            repr(snap.line(Y0)),
+        )
+        check(
+            "in the bell's own colour",
+            (snap.style_at(CX + row.index(BELL_MARK), Y0 + 1) or {}).get("fg")
+            == "#e0af68",
+            str(snap.style_at(CX + row.index(BELL_MARK), Y0 + 1)),
+        )
+        check("ringing moved no pane", s.pane(0)["x"] == x0, str(s.pane(0)["x"]))
+
+
+def test_slim_says_the_name_on_hover():
+    """With the names gone, the hint under the pointer is where one is found."""
+    with Session(SH, cols=90, rows=20, config=SLIM) as s:
+        s.settle(30)
+        _named(s)
+        s.send(rf"\e[<35;{CX + 2};{Y0 + 1}M")
+        s.until(lambda snap: TAB in snap.line(18))
+        check(
+            "pointing at a number names its tab",
+            f"{TAB} \u00b7 double-click to rename" in s.snapshot().line(18),
+            repr(s.snapshot().line(18)),
+        )
+
+
+def test_slim_lines_its_numbers_up():
+    """Ten tabs are two digits: the bar grows the column it needs, and the
+    numbers end in the same column so the list still reads as a list."""
+    with Session(SH, cols=90, rows=24, config=SLIM) as s:
+        s.settle(30)
+        for _ in range(9):
+            s.api("new-tab")
+            s.settle(10)
+        s.until(lambda snap: snap.hit_at(CX, Y0 + 9) == "tab:10")
+        snap = s.snapshot()
+        one, ten = _row(snap, Y0), _row(snap, Y0 + 9)
+        check(
+            "right-aligned",
+            one.index("1") == ten.index("10") + 1,
+            repr(one) + " / " + repr(ten),
+        )
+        # The tab on screen: a background tab's rects are laid out when it
+        # is shown, not when the bar changes width under it.
+        x = s.focused()["x"]
+        check("one column wider for it", x - 2 == SLIM_W + 1, str(x))
+
+
+def test_slim_follows_the_padding_and_the_mark():
+    """The width is summed from what is in a row, so the knobs that shape a
+    row are the ones that size the bar -- no width to keep in step."""
+    tight = _cfg(
+        'tab_bar_side "right"\ntab_bar_slim true\ntab_bar_padding 0 1\n'
+        'bell_mark "!"\ntab_bar_width 30\n'
+    )
+    with Session(SH, cols=90, rows=20, config=tight) as s:
+        s.settle(30)
+        # frame 1 + 1 + digit + space + "!" + 1 + frame 1
+        w = 7
+        p = s.pane(0)
+        check(
+            "tab_bar_width does not apply; the row does",
+            p["x"] + p["w"] + 2 == 90 - w,
+            str(p),
+        )
+        check(
+            "the row is on the right edge",
+            s.snapshot().hit_at(90 - w + 1, Y0) == "tab:1",
+            str(s.snapshot().hit_at(90 - w + 1, Y0)),
+        )
+
+
 if __name__ == "__main__":
     test_left_sidebar_reserves_columns()
     test_sidebar_rows_click_like_the_strip()
@@ -1512,4 +1666,9 @@ if __name__ == "__main__":
     test_narrow_terminal_falls_back_to_top()
     test_growing_back_restores_the_sidebar()
     test_tab_bar_collapse_is_the_cutoff_said_outright()
+    test_slim_is_numbers_and_no_names()
+    test_slim_keeps_the_bell()
+    test_slim_says_the_name_on_hover()
+    test_slim_lines_its_numbers_up()
+    test_slim_follows_the_padding_and_the_mark()
     sys.exit(report())

@@ -1039,6 +1039,7 @@ void config_defaults(config_t *c) {
    * screen, so this is the width you get when there is room for it. */
   c->tab_bar_width = 18;
   c->tab_bar_collapse = 0; /* automatic */
+  c->tab_bar_slim = false;
   /* None by default: tab_bar_chrome's top line is the separation the air was
    * standing in for, and a blank row inside the frame on top of it reads as
    * a gap nobody asked for. Still there for a bare sidebar, or for anyone
@@ -1820,6 +1821,9 @@ char *config_render(const config_t *c) {
          "tab_bar_collapse %u    // top row when fewer columns are left beside "
          "it, 0 = auto\n",
          c->tab_bar_collapse);
+  cb_add(&b,
+         "tab_bar_slim %s     // a sidebar of numbers and bells, no names\n",
+         yesno(c->tab_bar_slim));
   if (c->tab_pad_top == c->tab_pad_right &&
       c->tab_pad_top == c->tab_pad_bottom && c->tab_pad_top == c->tab_pad_left)
     cb_add(&b, "tab_bar_padding %u    // air inside a sidebar, in cells\n",
@@ -2357,6 +2361,7 @@ static const char *const KNOWN_TOP[] = {
     "tab_bar_padding",
     "tab_bar_index",
     "tab_bar_side",
+    "tab_bar_slim",
     "tab_bar_status",
     "tab_bar_status_lines",
     "tab_bar_width",
@@ -2770,6 +2775,8 @@ static bool load_into(config_t *c, const char *path, int depth, char *err,
                                            c->tab_bar_width);
   c->tab_bar_collapse = (uint16_t)kdl_arg_int(
       kdl_child(root, "tab_bar_collapse"), 0, c->tab_bar_collapse);
+  c->tab_bar_slim =
+      kdl_arg_bool(kdl_child(root, "tab_bar_slim"), 0, c->tab_bar_slim);
   c->tab_gap = (uint16_t)kdl_arg_int(kdl_child(root, "tab_gap"), 0, c->tab_gap);
   c->tab_bar_status = (uint16_t)kdl_arg_int(kdl_child(root, "tab_bar_status"),
                                             0, c->tab_bar_status);

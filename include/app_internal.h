@@ -608,6 +608,8 @@ size_t gallery_capacity(app_t *a);
 rect_t gallery_rect(app_t *a, size_t slot);
 void draw_tab_strip(app_t *a, screen_t *s);
 void draw_tab_sidebar(app_t *a, screen_t *s);
+/* A tab's name as the strip shows it (name, purpose, or its cwd's base). */
+const char *tab_display_name(app_t *a, size_t i, char *buf, size_t cap);
 void draw_status_line(app_t *a, screen_t *s);
 void draw_node(app_t *a, screen_t *s, node_t *n);
 void draw_min_bar(app_t *a, screen_t *s);
