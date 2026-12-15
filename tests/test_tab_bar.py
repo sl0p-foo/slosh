@@ -1605,6 +1605,91 @@ def test_slim_follows_the_padding_and_the_mark():
         )
 
 
+# The full sidebar's first pane starts at W + 2 (the bar, then the gap's two
+# columns); a slim one at SLIM_W + 2.
+def _bar_w(s):
+    return s.focused()["x"] - 2
+
+
+def test_n_flips_a_sidebar_slim_and_back():
+    """`C-a n` (tab-bar-slim): the same bar, down to its numbers and back,
+    saying which it did -- and the panes take the columns straight away."""
+    with Session(SH, cols=90, rows=20, config=LEFT) as s:
+        s.settle(30)
+        _named(s)
+        s.key("n")
+        s.until(lambda snap: _bar_w(s) == SLIM_W)
+        snap = s.snapshot()
+        check("the bar is slim", _bar_w(s) == SLIM_W, str(_bar_w(s)))
+        check("and the name is gone", TAB not in snap.line(Y0), repr(snap.line(Y0)))
+        check("it says so", "tab bar: slim" in snap.screen(), "")
+        s.key("n")
+        s.until(lambda snap: _bar_w(s) == W)
+        check(
+            "and back to full",
+            TAB in s.snapshot().line(Y0),
+            repr(s.snapshot().line(Y0)),
+        )
+        check("saying that too", "tab bar: full" in s.snapshot().screen(), "")
+
+
+def test_n_on_a_top_strip_says_why_and_changes_nothing():
+    """No sidebar, nothing to slim: a key that flipped an invisible setting
+    would be found out about on the day the bar moved."""
+    with Session(SH, cols=90, rows=20) as s:
+        s.settle(30)
+        s.key("n")
+        s.until_text("slim is for a sidebar")
+        r = s.api("tab-bar-slim", slim=False)
+        check("the setting did not move", r.get("slim") is False, str(r))
+
+
+def test_slim_by_api_and_through_a_reload():
+    """`tab-bar-slim` over the socket takes a value as well as a flip. What it
+    sets outlives a reload -- saving any config file is one -- until the file
+    itself says something new about tab_bar_slim."""
+    path = _cfg(f'tab_bar_side "left"\ntab_bar_width {W}\n')
+    with Session(SH, cols=90, rows=20, config=path) as s:
+        s.settle(30)
+        r = s.api("tab-bar-slim", slim=True)
+        check("slim:true sets it", r.get("slim") is True, str(r))
+        s.until(lambda snap: _bar_w(s) == SLIM_W)
+        r = s.api("tab-bar-slim", slim=True)
+        check("...and is not a flip", r.get("slim") is True, str(r))
+
+        with open(path, "a") as f:
+            f.write("tab_gap 0\n")  # a save that says nothing about slim
+        s.api("reload")
+        s.settle(30)
+        check("a reload keeps it", _bar_w(s) == SLIM_W, str(_bar_w(s)))
+
+        with open(path, "a") as f:
+            f.write("tab_bar_slim false\n")  # the same as before -- no news
+        s.api("reload")
+        s.settle(30)
+        check(
+            "the file repeating itself is not news",
+            _bar_w(s) == SLIM_W,
+            str(_bar_w(s)),
+        )
+
+        # The file catches up with the key: from here on it is the file's
+        # value again, not the key's -- so when the file changes back, so does
+        # the bar. Kept as an override, the key would have pinned it slim.
+        with open(path, "w") as f:
+            f.write(f'tab_bar_side "left"\ntab_bar_width {W}\ntab_bar_slim true\n')
+        s.api("reload")
+        s.settle(30)
+        check("the file agreeing keeps it slim", _bar_w(s) == SLIM_W, str(_bar_w(s)))
+        with open(path, "w") as f:
+            f.write(f'tab_bar_side "left"\ntab_bar_width {W}\ntab_bar_slim false\n')
+        s.api("reload")
+        s.until(lambda snap: _bar_w(s) == W)
+        check("and the file changing its mind wins", _bar_w(s) == W, str(_bar_w(s)))
+        r = s.api("tab-bar-slim")
+        check("a bare call flips", r.get("slim") is True, str(r))
+
+
 if __name__ == "__main__":
     test_left_sidebar_reserves_columns()
     test_sidebar_rows_click_like_the_strip()
@@ -1671,4 +1756,7 @@ if __name__ == "__main__":
     test_slim_says_the_name_on_hover()
     test_slim_lines_its_numbers_up()
     test_slim_follows_the_padding_and_the_mark()
+    test_n_flips_a_sidebar_slim_and_back()
+    test_n_on_a_top_strip_says_why_and_changes_nothing()
+    test_slim_by_api_and_through_a_reload()
     sys.exit(report())

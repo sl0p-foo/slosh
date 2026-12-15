@@ -914,7 +914,7 @@ splash_ms 900
 // scroll-up scroll-down scroll-page-up scroll-page-down scroll-top
 // scroll-bottom search zoom minimize float new-float float-grow float-shrink rerun
 // set-purpose rename-pane rename-tab new-tab next-tab prev-tab
-// select-tab-1..9 finder gallery palette help detach quit
+// select-tab-1..9 tab-bar-slim finder gallery palette help detach quit
 // literal-prefix none
 
 // What C-a e opens this file with. Empty means $EDITOR, and then vi -- the
@@ -1012,6 +1012,10 @@ keys {
     bind "1" "select-tab-1"
     bind "2" "select-tab-2"
     bind "3" "select-tab-3"
+
+    // A sidebar down to its numbers and bells, and back (tab_bar_slim). Says
+    // so and does nothing when the bar is on top, where there is no side.
+    bind "n" "tab-bar-slim"
 
     bind "s" "finder"
     // Live previews of the active pane from each tab, in equal-sized tiles.

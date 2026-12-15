@@ -343,6 +343,22 @@ static char *cmd_json(app_t *a, screen_t *s, input_parser_t *in,
     json_obj_close(&j);
     return j.buf;
   }
+  /* The key's verb, plus the two a script wants instead of a flip: `slim`
+   * true or false says which, absent it toggles. No refusal on a top bar the
+   * way the key has -- a script setting up a session may well slim the bar
+   * before it moves it. */
+  if (strcmp(cmd, "tab-bar-slim") == 0) {
+    const jv_t *want = jv_get(req, "slim");
+    bool slim = app_set_tab_bar_slim(
+        a, want ? (jv_getb(req, "slim", false) ? 1 : 0) : -1);
+    json_t j;
+    json_init(&j);
+    json_obj_open(&j, NULL);
+    json_bool(&j, "ok", true);
+    json_bool(&j, "slim", slim);
+    json_obj_close(&j);
+    return j.buf;
+  }
   if (strcmp(cmd, "select-tab") == 0) {
     long id = jv_geti(req, "id", 0);
     bool ok = id ? app_select_tab_id(a, (uint32_t)id)

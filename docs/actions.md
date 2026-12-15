@@ -64,6 +64,7 @@ it one.
 | `next-tab`                      | `Tab`       | next tab        |
 | `prev-tab`                      | `shift+Tab` | previous tab    |
 | `select-tab-1` … `select-tab-9` | `1` … `9`   | go to that tab  |
+| `tab-bar-slim`                  | `n`         | flip a sidebar between [slim](panes.md#the-tab-bar) (numbers and bells) and full |
 
 ## Scroll
 

@@ -146,6 +146,10 @@ void app_cycle_tab(app_t *a, int delta);
 /* Toggle the live cross-tab gallery. Selecting a tile enters its tab; Escape
  * restores the original view without changing any tab's focused pane. */
 bool app_toggle_gallery(app_t *a);
+/* tab_bar_slim for this session: 1 on, 0 off, -1 flips it. Survives a config
+ * reload until the file itself says something new about it. Returns the value
+ * now in force. */
+bool app_set_tab_bar_slim(app_t *a, int want);
 size_t app_tab_count(const app_t *a);
 bool app_close_tab(app_t *a, uint32_t id);
 bool app_set_tab_name(app_t *a, uint32_t id, const char *name);

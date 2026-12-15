@@ -110,6 +110,10 @@ dragging and renaming work as in the wide bar — the rename editor scrolls so
 the end you are typing stays in view. A slim bar is already as narrow as it
 gets, so it does not shrink on a small terminal: it fits beside `min_pane`
 (or `tab_bar_collapse`'s columns, if you set that), or the strip goes on top.
+`C-a n` (`tab-bar-slim`) flips between slim and full for the session, without
+touching the file. The flip outlives a config reload, so saving a theme does
+not undo it, until the file's own `tab_bar_slim` changes; the newer statement
+wins.
 
 Height counts too: a sidebar spends a
 row per tab, so a wide but short terminal runs out of list before it runs out

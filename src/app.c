@@ -38,6 +38,17 @@ static bool CFG_LOADED = false;
  * loud. The front end toasts it; the log gets it either way. */
 static char CFG_COMPLAINT[256];
 
+/* tab_bar_slim as the `tab-bar-slim` key last left it: -1 for "whatever the
+ * file says", else the value. Outside the config for THEME_OVERRIDE's reason --
+ * every save of any config file is a reload, and a toggle that a theme edit
+ * quietly undid would be a toggle you could not trust. But the file still
+ * gets the last word when it is the one that changed: writing tab_bar_slim
+ * into the config is a newer statement than the key pressed before it, so a
+ * reload that finds a different value there than last time drops the
+ * override. SLIM_FILE is that last value. */
+static int SLIM_OVERRIDE = -1;
+static bool SLIM_FILE = false;
+
 void ensure_config(void) {
   if (CFG_LOADED) return;
   config_defaults(&CFG);
@@ -55,6 +66,7 @@ void ensure_config(void) {
     fprintf(stderr, "slosh: %s: %s\n", path, err);
     snprintf(CFG_COMPLAINT, sizeof CFG_COMPLAINT, "%s", err);
   }
+  SLIM_FILE = CFG.tab_bar_slim;
   CFG_LOADED = true;
 }
 
@@ -88,12 +100,28 @@ bool app_reload_config(char *err, size_t errcap) {
         errcap && !err[0])
       snprintf(err, errcap, "%s", terr[0] ? terr : "cannot apply that theme");
   }
+  if (fresh.tab_bar_slim != SLIM_FILE) SLIM_OVERRIDE = -1;
+  SLIM_FILE = fresh.tab_bar_slim;
+  if (SLIM_OVERRIDE >= 0) fresh.tab_bar_slim = SLIM_OVERRIDE;
   config_free(&CFG);
   CFG = fresh;
   CFG_LOADED = true;
   /* Whatever the new file had to say about itself, including nothing. */
   snprintf(CFG_COMPLAINT, sizeof CFG_COMPLAINT, "%s", err && err[0] ? err : "");
   return true;
+}
+
+void layout(app_t *a); /* app_layout.c */
+
+bool app_set_tab_bar_slim(app_t *a, int want) {
+  ensure_config();
+  bool slim = want < 0 ? !CFG.tab_bar_slim : want != 0;
+  CFG.tab_bar_slim = slim;
+  /* Back to "the file's" when it agrees, so a session that was toggled there
+   * and back again is not left holding an override nobody can see. */
+  SLIM_OVERRIDE = slim == SLIM_FILE ? -1 : slim;
+  if (a) layout(a); /* the panes take or give the columns now, not next frame */
+  return slim;
 }
 
 const char *app_theme(void) {
@@ -1720,6 +1748,19 @@ bool run_action(app_t *a, action_t act) {
     return true;
   case ACT_ZOOM: app_toggle_zoom(a, 0); return true;
   case ACT_GALLERY: app_toggle_gallery(a); return true;
+  case ACT_TAB_BAR_SLIM:
+    /* On top there is no sidebar to slim, and a key that flipped a setting
+     * you cannot see would leave you finding out later, on the day you move
+     * the bar, what you did. Said rather than done. A sidebar that fell back
+     * to the top on a small terminal is still a sidebar, though -- slimming
+     * it is often exactly what lets it back onto its edge. */
+    if (CFG.tab_bar_side == TAB_BAR_TOP || !CFG.status_bar) {
+      app_toast(a, "slim is for a sidebar: tab_bar_side left or right");
+      return true;
+    }
+    app_toast(a,
+              app_set_tab_bar_slim(a, -1) ? "tab bar: slim" : "tab bar: full");
+    return true;
   case ACT_MINIMIZE:
     if (!app_minimize(a, 0)) app_toast(a, "nothing else to show");
     return true;

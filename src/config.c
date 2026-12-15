@@ -60,6 +60,7 @@ static const struct {
     {"prev-tab", ACT_PREV_TAB},
     {"finder", ACT_FINDER},
     {"gallery", ACT_GALLERY},
+    {"tab-bar-slim", ACT_TAB_BAR_SLIM},
     {"palette", ACT_PALETTE},
     {"workspaces", ACT_WORKSPACES},
     {"save-workspace", ACT_SAVE_WORKSPACE},
@@ -1348,6 +1349,9 @@ void config_defaults(config_t *c) {
   bind_add(c, GHOSTTY_KEY_W, MOD_SHIFT, ACT_SAVE_WORKSPACE, false);
   bind_add(c, GHOSTTY_KEY_S, 0, ACT_FINDER, false);
   bind_add(c, GHOSTTY_KEY_G, 0, ACT_GALLERY, false);
+  /* `n` for narrow: the sidebar down to its numbers and back. Free, and
+   * nothing else had a claim on it -- tabs cycle on tab, not on n/p. */
+  bind_add(c, GHOSTTY_KEY_N, 0, ACT_TAB_BAR_SLIM, false);
   /* `t` for themes, which nothing else wanted: tabs cycle on tab, and the
    * only other verb with a claim on the letter (`new-tab`) has had `c` since
    * the first day. */
@@ -1421,6 +1425,9 @@ static const struct {
     {ACT_FOCUS_NEXT, "focus", "the next pane"},
     {ACT_FINDER, "focus", "find a pane by name"},
     {ACT_GALLERY, "tabs", "gallery of active panes"},
+    /* Under `tabs` with the gallery: both change how the tabs are shown
+     * rather than which one you are in. */
+    {ACT_TAB_BAR_SLIM, "tabs", "slim or full tab sidebar"},
 
     {ACT_RESIZE_LEFT, "size", "move the boundary left"},
     {ACT_RESIZE_RIGHT, "size", "move the boundary right"},

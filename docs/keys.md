@@ -30,6 +30,7 @@ leader twice sends it to the program in the pane.
 | `c`                              | new tab                                                                                                 |
 | `Tab` `shift+Tab`                | next / previous tab                                                                                     |
 | `1`…`9`                          | go to that tab                                                                                          |
+| `n`                              | narrow a [sidebar](panes.md#the-tab-bar) to its numbers, and back                                       |
 | `s`                              | search: find a pane by name                                                                             |
 | `w`                              | the projects picker: every project under your roots, open or not ([workspaces](workspaces.md))          |
 | `W`                              | write this tab out as this project's layout ([workspaces](workspaces.md))                               |
