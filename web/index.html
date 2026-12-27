@@ -198,14 +198,17 @@
     </div>
 
     <div class="os-panel" id="install-macos">
-      <div class="cmd" data-copy="brew tap sl0p-foo/slosh &amp;&amp; brew install slosh">
+      <div class="cmd" data-copy="brew tap sl0p-foo/slosh &amp;&amp; brew trust --formula sl0p-foo/slosh/slosh &amp;&amp; brew install slosh">
         <pre><code><span class="prompt">$</span> brew tap sl0p-foo/slosh
+<span class="prompt">$</span> brew trust --formula sl0p-foo/slosh/slosh
 <span class="prompt">$</span> brew install slosh</code></pre>
         <button class="copy" type="button" aria-label="Copy commands">copy</button>
       </div>
-      <p class="aside">Builds from source in under a minute; the only
-      dependency is <a href="https://ziglang.org">zig</a>, which the formula
-      pulls in.</p>
+      <p class="aside"><code>brew trust</code> tells Homebrew, once, that
+      it may load slosh's formula from our tap; without it the install stops
+      to ask. On Apple Silicon (macOS 13+) you get the signed, notarized
+      binary with nothing to compile; elsewhere the formula builds from source
+      with <a href="https://ziglang.org">zig</a>.</p>
     </div>
 
     <div class="os-panel" id="install-arch">

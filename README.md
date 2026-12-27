@@ -17,8 +17,15 @@ With [Homebrew](https://brew.sh):
 
 ```bash
 brew tap sl0p-foo/slosh
+brew trust --formula sl0p-foo/slosh/slosh
 brew install slosh
 ```
+
+Homebrew asks before it loads a formula from a tap outside its own, and
+`brew trust` answers that once, for slosh alone. Without it an interactive
+install stops at a y/n prompt and a scripted one refuses. On Apple Silicon
+(macOS 13 or later) the install is the signed, notarized binary, poured as a
+bottle: nothing is compiled. Elsewhere the formula builds from source with zig.
 
 ### Linux
 
