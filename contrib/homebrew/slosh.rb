@@ -25,9 +25,9 @@ class Slosh < Formula
   # bytes, so the sha256 below stays honest. Pinned to a full commit id rather
   # than a branch, because a branch tarball changes under you and brew would
   # keep the stale one.
-  url "https://github.com/sl0p-foo/slosh/archive/cec3dfec53994f827b46bb6081300a8d0e8a7ab4.tar.gz" # brew-release: source-url
-  version "0.1.9" # brew-release: version
-  sha256 "f5cbe325de7fc138cbc4a44d6c6dc1102201bcc876c93b45538f6d8a30946c9e" # brew-release: source-sha256
+  url "https://github.com/sl0p-foo/slosh/archive/2eeab029561ec5c22aecf37ba52b8ec6df3465ac.tar.gz" # brew-release: source-url
+  version "0.1.10" # brew-release: version
+  sha256 "cf8440662c7ff97cb3dd8adb6bbf569d40bd50bfd7206a1bab3196fd45a5b6ec" # brew-release: source-sha256
   license "MIT"
   head "https://github.com/sl0p-foo/slosh.git", branch: "master"
 
@@ -37,7 +37,10 @@ class Slosh < Formula
   # binary's minos and covers everything after it. :any_skip_relocation --
   # brew rewrites nothing in the keg, so the binary keeps its signature.
   # brew-release: bottle-begin
-  # (no bottle: v0.1.9's binary demands macOS 26.4.1, which no tag expresses)
+  bottle do
+    root_url "https://github.com/sl0p-foo/slosh/releases/download/v0.1.10"
+    sha256 cellar: :any_skip_relocation, arm64_ventura: "fa023cd9279f69eea5371dbedd92a8ba75d9c884c8ae1f94b196c5d1ce4d6002"
+  end
   # brew-release: bottle-end
 
   # zig is the whole toolchain: it compiles the C, builds the vendored
