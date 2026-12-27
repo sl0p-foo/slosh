@@ -17,7 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#ifdef __linux__
 #include <sys/syscall.h> /* SYS_close_range: one syscall instead of a loop */
+#endif
 #include <sys/wait.h>
 #include <time.h>
 #include <termios.h>

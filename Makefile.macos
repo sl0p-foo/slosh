@@ -168,8 +168,46 @@ unlock:
 	fi
 
 # ── build ───────────────────────────────────────────────────────────────────
+# The oldest macOS the binary runs on. Without an explicit target zig builds
+# for the *native* OS version and stamps the builder's own macOS into the
+# binary as its minimum (LC_BUILD_VERSION minos): v0.1.5 through v0.1.9 all
+# demanded 26.4.1, whatever the builder ran, and a mac one point release
+# behind refused them. -mmacosx-version-min and MACOSX_DEPLOYMENT_TARGET are
+# both ignored by `zig cc` with a native target; only the triple works.
+#
+# The flip side: with a non-native OS in the triple zig compiles against its
+# bundled darwin headers rather than the SDK (it ignores -isysroot/--sysroot),
+# so a header the SDK has and zig does not bundle fails the build -- loudly,
+# at compile time, which is the right way round. Those headers carry no
+# availability annotations, so nothing warns about an API newer than the
+# minimum; check `nm -u build/slosh` when adding a libSystem call.
+#
+# 13.0 (Ventura): the newest import is preadv (11.0); nothing in the code
+# needs more. zig wants the full x.y.z.
+MACOS_MIN    ?= 13.0.0
+MACOS_TARGET ?= aarch64-macos.$(MACOS_MIN)
+
+# vendor is run every time, not left to the main Makefile's $(VT_LIB) rule:
+# that rule only rebuilds when the vendor manifest changes, so a library built
+# for another target would be linked into a binary that claims otherwise.
+# (Today a native libghostty-vt build happens to come out at 13.0 anyway --
+# upstream's build.zig sets its own macOS minimum -- but that is upstream's
+# default, not our guarantee.) zig caches by its arguments, so an unchanged
+# target is a no-op.
+#
+# Our own objects have the same blind spot: they depend on their sources, not
+# on TARGET, and the working-tree sync leaves the builder's build/ in place.
+# So build/ remembers the target it was compiled for and is wiped once when
+# that changes, instead of linking last release's objects into this one.
+TARGET_STAMP := build/.macos-target
+
 build: ## build the release binary via the main Makefile
-	$(MAINMAKE) all
+	@if [ "$$(cat $(TARGET_STAMP) 2>/dev/null)" != '$(MACOS_TARGET)' ]; then \
+	  echo "  [CLEAN] build/ was not compiled for $(MACOS_TARGET)"; \
+	  $(MAINMAKE) -s clean; mkdir -p build; echo '$(MACOS_TARGET)' > $(TARGET_STAMP); \
+	fi
+	$(MAINMAKE) vendor TARGET=$(MACOS_TARGET)
+	$(MAINMAKE) all TARGET=$(MACOS_TARGET)
 
 $(BIN): build
 
