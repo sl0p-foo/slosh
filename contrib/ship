@@ -14,8 +14,8 @@
 #   2. git push             master + tag -> cgit and GitHub
 #   3. make release-*       linux tarballs, windows zips      (cross-built here)
 #   4. make macos-dist      signed, notarized zip             (the builder mac)
-#   5. gh release           the five artifacts + SHA256SUMS on GitHub
-#   6. brew-release         pin the formula, push the tap
+#   5. gh release           the five artifacts, the brew bottle + SHA256SUMS
+#   6. brew-release         pin the formula and its bottle, push the tap
 #   7. arch                 bump the PKGBUILD, rebuild + sign + rsync the repo
 #   8. paperwork            commit the formula + PKGBUILD, push
 #   9. website              rebuild + publish slosh.foo, demo included, so the
@@ -122,13 +122,25 @@ fi
 for f in "$linux_x" "$linux_a" "$win_x" "$win_a" "$mac"; do
     [ -f "$f" ] || fail "$f was not produced"
 done
-( cd dist && sha256sum "slosh-$v"-* > SHA256SUMS )
+
+# The Homebrew bottle: the signed binary out of $mac plus the tag's tree, in
+# brew's keg layout (contrib/brew-bottle). Its name carries a tag derived from
+# the binary's minos, so it is found by glob; reproducible, so a resumed run
+# that rebuilds it gets the same bytes anyway.
+bottle="$(ls dist/slosh-"$v".arm64_*.bottle.tar.gz 2>/dev/null | head -1)"
+if [ -z "$bottle" ]; then
+    step "homebrew bottle"
+    contrib/brew-bottle "$v"
+    bottle="$(ls dist/slosh-"$v".arm64_*.bottle.tar.gz 2>/dev/null | head -1)"
+    [ -n "$bottle" ] || fail "contrib/brew-bottle produced no bottle"
+fi
+( cd dist && sha256sum "slosh-$v"-* "$(basename "$bottle")" > SHA256SUMS )
 
 # ── 5. the GitHub release ───────────────────────────────────────────────────
 step "github release"
 if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
     have="$(gh release view "$tag" --repo "$GH_REPO" --json assets -q '.assets[].name')"
-    for f in "$linux_x" "$linux_a" "$win_x" "$win_a" "$mac"; do
+    for f in "$linux_x" "$linux_a" "$win_x" "$win_a" "$mac" "$bottle"; do
         printf '%s\n' "$have" | grep -qx "$(basename "$f")" \
             || gh release upload "$tag" --repo "$GH_REPO" "$f"
     done
@@ -141,7 +153,7 @@ else
         | grep -v ' release: v' | sed 's/^[a-f0-9]* /- /')"
     gh release create "$tag" --repo "$GH_REPO" --title "slosh $v" \
         --notes "$relnotes" \
-        "$linux_x" "$linux_a" "$win_x" "$win_a" "$mac" dist/SHA256SUMS
+        "$linux_x" "$linux_a" "$win_x" "$win_a" "$mac" "$bottle" dist/SHA256SUMS
 fi
 
 # ── 6. homebrew ─────────────────────────────────────────────────────────────

@@ -27,44 +27,66 @@ The tap lives at `github.com/sl0p-foo/homebrew-slosh`, which brew resolves
 from the short name on its own. `brew install --HEAD slosh` builds the tip of
 master instead of the pinned release.
 
+Homebrew asks before it loads formulae from a third-party tap ("tap trust").
+Interactively that is a y/n prompt on the first install; a non-interactive
+install refuses instead, so scripts and install docs should trust the formula
+first:
+
+```bash
+brew trust --formula sl0p-foo/slosh/slosh
+```
+
 (Getting into `homebrew-core` — plain `brew install slosh`, no tap — has a
 higher bar: a stable tagged release, a LICENSE, notable usage, and no
 network access during the build. See "known rough edges" below.)
 
-## Why source and not the signed binary
+## Source, and a bottle on Apple Silicon
 
-The obvious thought, once there is a mac builder producing a signed, notarized
-zip, is to point brew at that zip instead. Three reasons not to:
+The formula builds from source, and on Apple Silicon a release also carries
+a **bottle**: Homebrew's own binary format, a tarball of the installed keg,
+listed in the formula's `bottle do` block. Where a bottle matches, brew pours
+it and never runs the build. That matters for two reasons, and neither is
+notarization (brew does not quarantine what it downloads):
 
-- **Notarization buys nothing here.** Gatekeeper only checks binaries carrying
-  the `com.apple.quarantine` attribute, and the curl that fetches a formula's
-  tarball does not set it. (Casks are different: they manage quarantine
-  deliberately.) Every bottle in homebrew-core is unsigned-but-for-ad-hoc and
-  runs fine. The notarized zip matters for the *web* download, where the
-  browser does set the attribute — not for `brew install`.
-- **The build is a minute and needs one thing.** zig. Formulae that take ten
-  minutes and drag in twenty dependencies are the ones that need binaries.
-- **Source is the only path that covers Linux**, which brew also runs on.
+- **The build is not "one thing".** The formula needs zig, and Homebrew's zig
+  brings llvm with it: a compiler stack to build one static binary.
+- **Any source build is gated on current Command Line Tools.** Brew runs its
+  build-from-source checks before *any* formula without a matching bottle,
+  even one whose install compiles nothing, and refuses outright when the CLT
+  are a release behind -- which is most macs, most of the time. A poured
+  bottle skips those checks (`FormulaInstaller#install`: `unless pour_bottle?`).
 
-If the build time ever does become the complaint, the answer is **bottles**,
-not a cask and not a hand-rolled binary url. A bottle is Homebrew's own binary
-format: a tarball of the installed keg, listed in a `bottle do` block with a
-`root_url` pointing at wherever we host them. It is *additive* — the formula
-keeps its source path, and anyone whose macOS version we have not bottled
-falls back to building. The cost is a matrix: bottles are tagged per macOS
-version *and* arch (`arm64_sequoia`, `arm64_sonoma`, ...), each one built on
-that version. With one builder mac that means one tag covered and everyone
-else compiling — which is most of the work for a fraction of the benefit,
-until there are more builders.
+The bottle is not built with `brew bottle` on a mac. `contrib/brew-bottle`
+assembles it on the release box from the release's **signed, notarized zip**
+(the binary, byte for byte) and `git archive` of the tag (config, themes,
+docs), in the layout the formula's install produces, reproducibly. It is
+attached to the GitHub release and pinned by `brew-release` with `cellar:
+:any_skip_relocation`, so brew rewrites nothing in the keg and the binary
+keeps its Developer ID signature.
+
+**One bottle covers every macOS from its tag on.** Brew pours a bottle built
+for an older macOS on a newer one of the same arch (`find_older_compatible_tag`
+in `extend/os/mac/utils/bottles.rb`), so the single tag is the binary's
+minos: `arm64_ventura` for the macOS-13 build covers Ventura through Tahoe and
+beyond. That is why the old objection -- "bottles need a builder per macOS
+version" -- does not apply to a static binary with a pinned minimum
+(`MACOS_MIN` in `Makefile.macos`). A minos that is not a major release (the
+26.4.1 that v0.1.5-v0.1.9 were accidentally built with) has no honest tag;
+those releases have no bottle and build from source.
+
+Everyone else -- Linux, Intel macs, a macOS older than the tag, `--HEAD` --
+builds from source as before.
 
 ## Releasing
 
 `slosh.rb` here is the source of truth; the tap repo gets a copy.
 
 **This needs no mac and no brew.** `brew-release` resolves a ref, downloads the
-snapshot and hashes it, so cutting a release works from the Linux box — which
-is the point, because that is where releases are cut. Signed macOS binaries are
-a separate pipeline (`make macos-dist`) that brew is not involved in.
+snapshot and hashes it, and for a tag fetches the release's macOS zip (to read
+the binary's minos) and its bottle, so cutting a release works from the Linux
+box — which is the point, because that is where releases are cut.
+`contrib/ship` builds the bottle (`contrib/brew-bottle`) and attaches it to the
+GitHub release before it runs `brew-release`.
 
 ```bash
 git fetch origin && git push origin v0.2.0             # brew-release pins what
@@ -98,8 +120,6 @@ brew audit --strict --tap=sl0p/slosh
   dependencies from `deps.files.ghostty.org` during `make vendor`. Homebrew's
   sandbox allows this (verified), but homebrew-core forbids it — that would
   need the zig packages vendored into the tarball or declared as `resource`s.
-- **No LICENSE.** The formula therefore has no `license` stanza. Taps do not
-  care; homebrew-core would refuse.
 - **Snapshot tarballs.** GitHub generates `/archive/<sha>.tar.gz` on demand;
   the bytes are stable per ref (and after the Jan 2023 compression incident
   GitHub committed to keeping them so), which is what the `sha256` relies on.

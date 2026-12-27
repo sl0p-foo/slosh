@@ -1,14 +1,21 @@
 # slosh — Homebrew formula (a *formula*, not a cask: casks are for prebuilt
 # .app/.pkg/.dmg drops, formulae are for things brew builds and puts in bin).
 #
-# This file is the source of truth. `contrib/brew-release` rewrites the three
-# stanzas below (url/version/sha256) for a new commit or tag and copies the
+# On Apple Silicon a release installs from a *bottle*: the signed, notarized
+# binary from the release, poured into the Cellar with no zig, no llvm and no
+# build -- and so none of brew's build-from-source checks, which refuse a mac
+# whose Command Line Tools are behind. contrib/brew-bottle makes it from the
+# release zip; the bottle block below says where it is. Everyone else (Linux,
+# Intel, a macOS older than the bottle's tag, --HEAD) builds from source.
+#
+# This file is the source of truth. `contrib/brew-release` rewrites the lines
+# tagged `# brew-release: …` and the bottle block for a new tag, and copies the
 # result into the tap repo, which is what users actually tap:
 #
 #     brew tap sl0p-foo/slosh
 #     brew install slosh
 #
-# Try it without publishing anything:
+# Try the source path without publishing anything:
 #
 #     brew install --build-from-source contrib/homebrew/slosh.rb
 class Slosh < Formula
@@ -18,10 +25,20 @@ class Slosh < Formula
   # bytes, so the sha256 below stays honest. Pinned to a full commit id rather
   # than a branch, because a branch tarball changes under you and brew would
   # keep the stale one.
-  url "https://github.com/sl0p-foo/slosh/archive/cec3dfec53994f827b46bb6081300a8d0e8a7ab4.tar.gz"
-  version "0.1.9"
-  sha256 "f5cbe325de7fc138cbc4a44d6c6dc1102201bcc876c93b45538f6d8a30946c9e"
+  url "https://github.com/sl0p-foo/slosh/archive/cec3dfec53994f827b46bb6081300a8d0e8a7ab4.tar.gz" # brew-release: source-url
+  version "0.1.9" # brew-release: version
+  sha256 "f5cbe325de7fc138cbc4a44d6c6dc1102201bcc876c93b45538f6d8a30946c9e" # brew-release: source-sha256
+  license "MIT"
   head "https://github.com/sl0p-foo/slosh.git", branch: "master"
+
+  # Written by contrib/brew-release, from the release's bottle asset; do not
+  # edit between the markers. One tag is enough: brew pours a bottle built for
+  # an older macOS on any newer one of the same arch, so the tag is the
+  # binary's minos and covers everything after it. :any_skip_relocation --
+  # brew rewrites nothing in the keg, so the binary keeps its signature.
+  # brew-release: bottle-begin
+  # (no bottle: v0.1.9's binary demands macOS 26.4.1, which no tag expresses)
+  # brew-release: bottle-end
 
   # zig is the whole toolchain: it compiles the C, builds the vendored
   # libghostty-vt, and links it statically. Nothing is needed at runtime, which

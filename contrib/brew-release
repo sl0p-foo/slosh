@@ -1,19 +1,30 @@
 #!/bin/sh
 # brew-release -- point the Homebrew formula at a commit or tag, with the
-# sha256 that the cgit snapshot actually has right now.
+# sha256s that GitHub actually serves right now (and a release's bottle).
 #
 #   contrib/brew-release                 # HEAD of origin/master
 #   contrib/brew-release v0.2.0          # a tag (must be pushed already)
 #   contrib/brew-release 1368b7f         # any ref the server can resolve
 #   contrib/brew-release --tap ~/src/homebrew-slosh v0.2.0
+#   contrib/brew-release --no-bottle v0.1.9   # a release, source only
 #
-# It edits contrib/homebrew/slosh.rb in place (url, version, sha256) and, with
-# --tap, copies the result into <tap>/Formula/slosh.rb. It never commits or
-# pushes: read the diff, then commit both repos yourself.
+# It edits contrib/homebrew/slosh.rb in place -- the lines tagged
+# `# brew-release: <what>` and the bottle block between its markers -- and,
+# with --tap, copies the result into <tap>/Formula/slosh.rb. It never commits
+# or pushes: read the diff, then commit both repos yourself.
+#
+# For a tag it also pins the release's bottle (contrib/brew-bottle made it and
+# contrib/ship attached it). Its tag is the minos of the release zip's binary,
+# read from the served zip, and the bottle is fetched and hashed like the
+# tarball. A commit, or a release whose binary has no honest bottle tag (a
+# minos that is not a major release), gets no bottle block: source only.
+# A release that should have a bottle and does not is an error, unless
+# --no-bottle says a source-only pin is what you want.
 #
 # Publishing a new version is therefore:
 #
-#   1. bump VERSION in the Makefile, commit, tag, push (tag included)
+#   1. contrib/release, push, build, brew-bottle, GitHub release with the
+#      bottle attached (contrib/ship does all of it, then this script)
 #   2. contrib/brew-release --tap ../homebrew-slosh v0.2.0
 #   3. brew install --build-from-source contrib/homebrew/slosh.rb   # prove it
 #   4. commit the formula here and in the tap, push both
@@ -27,6 +38,8 @@ REPO_URL="${SLOSH_REPO_URL:-https://github.com/sl0p-foo/slosh.git}"
 # the cgit snapshots had, and the same fallback applies if it ever breaks:
 # a `using: :git, revision:` url in the formula, which needs no hash.
 SNAP_BASE="${SLOSH_SNAPSHOT_BASE:-https://github.com/sl0p-foo/slosh/archive}"
+RELEASE_BASE="${SLOSH_RELEASE_BASE:-https://github.com/sl0p-foo/slosh/releases/download}"
+NO_BOTTLE=""
 root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 FORMULA="$root/contrib/homebrew/slosh.rb"
 TAP=""
@@ -50,7 +63,8 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --tap) [ $# -ge 2 ] || fail "--tap needs a directory"; TAP="$2"; shift 2 ;;
         --tap=*) TAP="${1#--tap=}"; shift ;;
-        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --no-bottle) NO_BOTTLE=1; shift ;;
+        -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) fail "unknown option $1" ;;
         *) break ;;
     esac
@@ -125,14 +139,80 @@ tar tzf "$tmp/snap.tar.gz" >/dev/null 2>&1 || fail "snapshot is not a valid tarb
 sha="$(sha256_of "$tmp/snap.tar.gz")"
 say "sha256   $sha"
 
-# Rewrite exactly the three stanzas, leaving every comment in place.
-awk -v url="$url" -v version="$version" -v sha="$sha" '
-    /^  url "/     { print "  url \"" url "\""; next }
-    /^  version "/ { print "  version \"" version "\""; next }
-    /^  sha256 "/  { print "  sha256 \"" sha "\""; next }
+# ── the bottle ────────────────────────────────────────────────────────────────
+# What goes between the bottle markers, as lines of Ruby (or one comment
+# saying why there is none).
+bottle=""
+case "$label" in
+    v[0-9]*.[0-9]*|[0-9]*.[0-9]*) is_tag=1 ;;
+    *) is_tag="" ;;
+esac
+if [ -n "$NO_BOTTLE" ]; then
+    bottle="  # (no bottle: pinned with --no-bottle)"
+    say "bottle   none (--no-bottle)"
+elif [ -z "$is_tag" ]; then
+    bottle="  # (no bottle: $short is a commit, not a release)"
+    say "bottle   none (not a release tag)"
+else
+    tag="v$version"
+    zip_url="$RELEASE_BASE/$tag/slosh-$version-macos-arm64.zip"
+    code="$(curl -sL -o "$tmp/mac.zip" -w '%{http_code}' "$zip_url")"
+    [ "$code" = 200 ] || fail "$zip_url returned HTTP $code -- no macOS zip in the
+release, so no bottle to pin. Pass --no-bottle for a source-only formula."
+    unzip -p "$tmp/mac.zip" '*/slosh' > "$tmp/slosh-bin" \
+        || fail "no slosh binary in the release's macOS zip"
+    minos="$("$root/contrib/macho-minos" "$tmp/slosh-bin")" \
+        || fail "could not read the minos of the release's binary"
+    # Same table as contrib/brew-bottle, which named the asset.
+    case "$minos" in
+        11.0.0) os=big_sur ;; 12.0.0) os=monterey ;; 13.0.0) os=ventura ;;
+        14.0.0) os=sonoma ;;  15.0.0) os=sequoia ;;  26.0.0) os=tahoe ;;
+        *) os="" ;;
+    esac
+    if [ -z "$os" ]; then
+        bottle="  # (no bottle: $tag's binary demands macOS $minos, which no tag expresses)"
+        say "bottle   none: the binary demands macOS $minos, which no bottle tag expresses"
+    else
+        btag="arm64_$os"
+        bname="slosh-$version.$btag.bottle.tar.gz"
+        code="$(curl -sL -o "$tmp/$bname" -w '%{http_code}' "$RELEASE_BASE/$tag/$bname")"
+        [ "$code" = 200 ] || fail "the release has no $bname (HTTP $code) although its
+binary would carry one: contrib/brew-bottle $version, attach it, rerun.
+Or --no-bottle for a source-only formula."
+        tar tzf "$tmp/$bname" "slosh/$version/bin/slosh" >/dev/null 2>&1 \
+            || fail "$bname does not hold slosh/$version/bin/slosh"
+        bsha="$(sha256_of "$tmp/$bname")"
+        bottle="  bottle do
+    root_url \"$RELEASE_BASE/$tag\"
+    sha256 cellar: :any_skip_relocation, $btag: \"$bsha\"
+  end"
+        say "bottle   $btag (macOS $minos and later)"
+        say "sha256   $bsha"
+    fi
+fi
+printf '%s\n' "$bottle" > "$tmp/bottle.rb"
+
+# Rewrite exactly the tagged lines (keeping indentation, the tag, and every
+# comment), and replace whatever is between the bottle markers.
+awk -v url="$url" -v version="$version" -v sha="$sha" -v bfile="$tmp/bottle.rb" '
+    function put(val) { sub(/"[^"]*"/, "\"" val "\""); n++ }
+    /# brew-release: bottle-end$/   { skip = 0; nb++ }
+    skip                            { next }
+    /# brew-release: version$/       { put(version) }
+    /# brew-release: source-url$/    { put(url) }
+    /# brew-release: source-sha256$/ { put(sha) }
     { print }
-' "$FORMULA" > "$tmp/slosh.rb"
-grep -q "$sha" "$tmp/slosh.rb" || fail "rewrite did not take -- formula stanzas changed shape?"
+    /# brew-release: bottle-begin$/ {
+        while ((getline l < bfile) > 0) print l
+        skip = 1; nb++
+    }
+    END {
+        if (n != 3 || nb != 2) {
+            print "tagged lines: " n "/3, bottle markers: " nb "/2" > "/dev/stderr"; exit 1
+        }
+    }
+' "$FORMULA" > "$tmp/slosh.rb" \
+    || fail "rewrite did not take -- the formula's tagged lines changed shape?"
 mv "$tmp/slosh.rb" "$FORMULA"
 say "wrote    $FORMULA"
 
@@ -143,7 +223,8 @@ if [ -n "$TAP" ]; then
     say "copied   $TAP/Formula/slosh.rb"
 fi
 
-printf '\nnow prove it builds:\n  brew install --build-from-source %s\n' \
+printf '\nnow prove it:\n  brew install --build-from-source %s   # the source path\n' \
     "contrib/homebrew/slosh.rb"
+[ -n "${btag:-}" ] && printf '  and, from a tap, brew install slosh on Apple Silicon %s+   # the bottle\n' "$os"
 printf 'then commit the formula here%s\n' \
     "${TAP:+ and in $TAP}"

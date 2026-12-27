@@ -1,0 +1,111 @@
+#!/bin/sh
+# brew-bottle -- turn a release's signed macOS zip into a Homebrew bottle.
+#
+#   contrib/brew-bottle 0.2.0     # -> dist/slosh-0.2.0.arm64_ventura.bottle.tar.gz
+#
+# A bottle is how a formula installs without building: brew pours it into the
+# Cellar and never runs the formula's install, never asks for zig, and -- the
+# reason this exists -- never runs its build-from-source checks, which refuse
+# outright on a mac whose Command Line Tools are one release behind.
+#
+# It is assembled here, on the Linux box releases are cut from, not by `brew
+# bottle` on a mac: the binary is the one already signed and notarized, copied
+# byte for byte out of dist/slosh-<v>-macos-arm64.zip, and everything else is
+# the tag's tree (`git archive`), laid out exactly as the formula's install
+# would lay it out. Nothing is compiled, and the working tree does not matter.
+#
+# One bottle, one tag: brew pours a bottle built for an older macOS on any
+# newer one of the same arch (find_older_compatible_tag), so the tag is the
+# binary's minos -- arm64_ventura for a 13.0 binary covers 13 and everything
+# after. A minos that is not a major release (26.4.1) has no honest tag, and
+# is refused: arm64_tahoe would pour it onto a 26.0 that cannot run it.
+#
+# Reproducible: entries sorted, owned by 0, stamped with the tag's commit time,
+# gzip without a name or time -- so a resumed contrib/ship rebuilds the same
+# bytes, and the sha256 in the formula never moves under anybody.
+set -eu
+
+root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$root"
+
+fail() { printf 'brew-bottle: %s\n' "$*" >&2; exit 1; }
+say()  { printf '  %s\n' "$*"; }
+
+[ $# -eq 1 ] || fail "usage: contrib/brew-bottle X.Y.Z"
+v="${1#v}"; tag="v$v"
+zip="dist/slosh-$v-macos-arm64.zip"
+[ -f "$zip" ] || fail "no $zip -- build it first (make macos-dist)"
+git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "no tag $tag"
+for t in unzip python3 tar gzip; do
+    command -v "$t" >/dev/null || fail "$t is needed"
+done
+tar --version 2>/dev/null | grep -q 'GNU tar' \
+    || fail "GNU tar is needed (--sort, --mtime, --owner for a reproducible bottle)"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+unzip -q "$zip" -d "$tmp/zip"
+src_zip="$tmp/zip/slosh-$v-macos-arm64"
+[ -f "$src_zip/slosh" ] || fail "$zip has no slosh-$v-macos-arm64/slosh"
+
+# The tag, macOS major release -> brew's tag name.
+minos="$(contrib/macho-minos "$src_zip/slosh")"
+case "$minos" in
+    *.0.0) ;;
+    *) fail "the binary's minos is $minos, not a major release: no bottle tag
+covers exactly that (arm64_${minos%%.*} would include .0, which cannot run it).
+Build with Makefile.macos's MACOS_MIN set to a major release." ;;
+esac
+case "${minos%%.*}" in
+    11) os=big_sur ;; 12) os=monterey ;; 13) os=ventura ;;
+    14) os=sonoma ;;  15) os=sequoia ;;  26) os=tahoe ;;
+    *) fail "minos $minos: no brew tag name known here -- add it to the table" ;;
+esac
+btag="arm64_$os"
+out="dist/slosh-$v.$btag.bottle.tar.gz"   # brew's url_encode name: one dash
+
+# The tag's tree, for everything that is not the binary or the manpages.
+mkdir "$tmp/src"
+git archive "$tag" | tar -x -C "$tmp/src"
+
+# The keg: <name>/<version>/, the layout the formula's install produces --
+# bin, man1/man5, pkgshare (share/slosh) and doc (share/doc/slosh). Keep in
+# step with install/install_shared in contrib/homebrew/slosh.rb.
+keg="$tmp/keg/slosh/$v"
+mkdir -p "$keg/bin" "$keg/share/man/man1" "$keg/share/man/man5" \
+         "$keg/share/slosh" "$keg/share/doc/slosh"
+cp -p "$src_zip/slosh" "$keg/bin/slosh"
+cp "$src_zip/slosh.1" "$keg/share/man/man1/"
+cp "$src_zip/slosh.5" "$keg/share/man/man5/"
+cp "$tmp/src/config/config.kdl" "$tmp/src/config/example.layout" "$keg/share/slosh/"
+for d in themes chrome shaders; do
+    [ -d "$tmp/src/contrib/$d" ] && cp -R "$tmp/src/contrib/$d" "$keg/share/slosh/"
+done
+cp "$tmp/src/README.md" "$tmp/src/docs/"*.md "$keg/share/doc/slosh/"
+
+# A receipt is optional to brew (it fills one in on pour), but an empty
+# changed_files tells it there are no @@HOMEBREW_PREFIX@@ placeholders to
+# rewrite, rather than having it scan every text file to find that out.
+cat > "$keg/INSTALL_RECEIPT.json" <<EOF
+{
+  "built_as_bottle": true,
+  "poured_from_bottle": false,
+  "changed_files": [],
+  "arch": "arm64",
+  "source": {"spec": "stable", "versions": {"stable": "$v", "version_scheme": 0}}
+}
+EOF
+
+# The signature lives in the binary; the copy must be the signed bytes.
+cmp -s "$src_zip/slosh" "$keg/bin/slosh" || fail "binary changed in the copy"
+
+mtime="$(git log -1 --format=%ct "$tag")"
+mkdir -p dist
+tar -C "$tmp/keg" --sort=name --mtime="@$mtime" --owner=0 --group=0 --numeric-owner \
+    --format=gnu -cf - slosh | gzip -n -9 > "$out.tmp"
+mv "$out.tmp" "$out"
+
+say "minos    macOS $minos -> $btag (and every macOS after it)"
+say "bottle   $out"
+say "sha256   $(sha256sum "$out" | cut -d' ' -f1)"
