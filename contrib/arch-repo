@@ -80,8 +80,17 @@ for carch in $ARCHES; do
     # from disk cannot disagree with disk. --verify checks the package
     # signatures just made; --sign signs the db, so a tampered index is as
     # loud as a tampered package.
+    #
+    # In *version* order: each add replaces the entry before it, so the last
+    # package named is the one the db serves. A bare glob sorts by name, and
+    # by name slosh-0.1.10 comes before slosh-0.1.2 -- which is how v0.1.10
+    # was built, signed, uploaded, and then shadowed by every older package,
+    # leaving pacman offered 0.1.9. sort -V orders 0.1.9 < 0.1.10 and pkgrel
+    # 0.1.4-2 < 0.1.4-3; paths here never contain whitespace.
     rm -f "$out"/slosh.db* "$out"/slosh.files*
-    repo-add --verify --sign --key "$KEY" "$out/slosh.db.tar.gz" "$out"/*.pkg.tar.zst
+    # shellcheck disable=SC2046  # word splitting is the point: one path per word
+    repo-add --verify --sign --key "$KEY" "$out/slosh.db.tar.gz" \
+        $(ls "$out"/*.pkg.tar.zst | sort -V)
 done
 
 # The public half rides along at the repo root, so the enrollment the README
