@@ -18,9 +18,9 @@ class Slosh < Formula
   # bytes, so the sha256 below stays honest. Pinned to a full commit id rather
   # than a branch, because a branch tarball changes under you and brew would
   # keep the stale one.
-  url "https://github.com/sl0p-foo/slosh/archive/c861d1d0fb80d6cc50d34565362767609580b0bd.tar.gz"
-  version "0.1.8"
-  sha256 "a40bf0af3f1a144b89de6143b3e2f4869ecd397c4704a02b93950d5e2c40b8fb"
+  url "https://github.com/sl0p-foo/slosh/archive/cec3dfec53994f827b46bb6081300a8d0e8a7ab4.tar.gz"
+  version "0.1.9"
+  sha256 "f5cbe325de7fc138cbc4a44d6c6dc1102201bcc876c93b45538f6d8a30946c9e"
   head "https://github.com/sl0p-foo/slosh.git", branch: "master"
 
   # zig is the whole toolchain: it compiles the C, builds the vendored
