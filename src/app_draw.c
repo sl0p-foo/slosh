@@ -976,6 +976,14 @@ static void draw_frame(app_t *a, screen_t *s, node_t *leaf) {
      * welded to the frame the way a title without its space would be. */
     if (has_btn && btn_x > (uint16_t)(r.x + 1)) {
       screen_text(s, (uint16_t)(btn_x - 1), ty, " ", PANE_BTN, NO_COLOR, 0);
+      /* Claimed, the way the name and a dead pane's status claim theirs: the
+       * armed split guide repaints every top-row cell nobody owns as heavy
+       * rule, and this blank used to be one of them -- so hovering the row
+       * welded a stray ━ onto the minimise button, which read as a second
+       * mark beside it. Nothing clicks it. */
+      char gap[48];
+      snprintf(gap, sizeof gap, "panebtngap:%u", leaf->id);
+      hit_add(&s->hits, (uint16_t)(btn_x - 1), ty, 1, 1, gap);
       btn_x = (uint16_t)(btn_x - 1);
       avail = (uint16_t)(avail > 1 ? avail - 1 : 0);
     }

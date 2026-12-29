@@ -676,6 +676,15 @@ def test_the_top_handle_aims_at_the_middle_and_keeps_the_row_readable():
             all(m in row for m in ("▬", "□", "✕")),
             repr(row),
         )
+        # ...nor through the blank in front of them: unclaimed, it was ruled
+        # heavy like the rest of the edge, and a ━ welded onto ▬ reads as a
+        # second mark beside the minimise button.
+        mn = [h for h in snap.hits if h["action"] == f"minimize:{p['id']}"][0]
+        check(
+            "the blank before the buttons stays blank",
+            row[mn["x"] - 1] == " ",
+            repr(row[mn["x"] - 4 : mn["x"] + 2]),
+        )
 
 
 # ---- `C-a Enter`: split whichever way there is room for -----------------------
