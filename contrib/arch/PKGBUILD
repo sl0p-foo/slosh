@@ -15,7 +15,7 @@
 
 pkgname=slosh
 pkgver=0.1.10
-pkgrel=1
+pkgrel=2
 pkgdesc="Terminal multiplexer: panes, tabs, and sessions you can detach from, on libghostty-vt"
 arch=('x86_64' 'aarch64')
 url="https://slosh.foo"
@@ -44,12 +44,17 @@ sha256sums=('a9851af734ffe43937e5c828871f0f30b1982301ee03159e3b2f852e5ef72e49')
 # elsewhere (ZIG=/path/to/zig makepkg).
 _zig="${ZIG:-/usr/bin/zig}"
 
-# Cross-compile when the target is not the build machine: pacman's CARCH
-# names the architecture, zig turns it into a target triple. -linux-gnu
+# Always an explicit target triple, also when the target *is* the build
+# machine: pacman's CARCH names the architecture, zig turns it into a triple.
+# Without one, zig compiles for the CPU it is running on -- its default is
+# -march=native in all but name -- and the x86_64 package came off the
+# release box full of AVX2 and BMI2, which is an illegal instruction on
+# every CPU that lacks them (0.1.10-1 died at startup on a Pentium Silver).
+# A named triple gets zig's baseline for that architecture, which is what a
+# package has to be; the aarch64 leg, cross-built, always was. -linux-gnu
 # because depends=('glibc'); zig carries the headers and stubs for every
-# glibc, so nothing aarch64 needs to be installed here.
-_tgt=""
-[ "$CARCH" = "$(uname -m)" ] || _tgt="$CARCH-linux-gnu"
+# glibc, so nothing has to be installed here for either architecture.
+_tgt="$CARCH-linux-gnu"
 
 prepare() {
   cd "$pkgname-$pkgver"
@@ -74,11 +79,11 @@ build() {
   # cross-compile is spelled as full CC / VT_FLAGS overrides, which work on
   # that Makefile and the current one alike. At the next pkgver bump this
   # collapses to: make ZIG="$_zig" TARGET="$_tgt" LDFLAGS=-s vendor all
-  local _cc="$_zig cc${_tgt:+ -target $_tgt}"
+  local _cc="$_zig cc -target $_tgt"
   local _vtver
   _vtver="$(sed -n 's/^[[:space:]]*\.version = "\([^"]*\)".*/\1/p' \
       vendor/libghostty-vt/build.zig.zon | head -1)"
-  local _vtflags="-Demit-lib-vt -Demit-xcframework=false -Dversion-string=$_vtver -Doptimize=ReleaseFast${_tgt:+ -Dtarget=$_tgt}"
+  local _vtflags="-Demit-lib-vt -Demit-xcframework=false -Dversion-string=$_vtver -Doptimize=ReleaseFast -Dtarget=$_tgt"
   make ZIG="$_zig" CC="$_cc" VT_FLAGS="$_vtflags" LDFLAGS=-s vendor
   make ZIG="$_zig" CC="$_cc" VT_FLAGS="$_vtflags" LDFLAGS=-s all
 }
