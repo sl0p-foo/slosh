@@ -8,10 +8,13 @@
 # AUR package, but AUR signups are closed while the AUR deals with supply
 # chain attacks, so self-hosting it is -- see contrib/arch/README.md.
 #
-# The build is offline-clean: the terminal core (libghostty-vt) is vendored
-# in the tarball, and its zig dependencies are all lazy and unused by the
-# VT-only build, so `zig build` fetches nothing. Verified against a cold
-# ZIG_GLOBAL_CACHE_DIR.
+# The build needs the network. The terminal core (libghostty-vt) is vendored
+# in the tarball, but its zig packages are not: vendor/libghostty-vt/zig-pkg/
+# is gitignored, so a tag's tarball carries none of it, and `zig build`
+# fetches what the VT build uses (highway and wuffs among them) from
+# deps.files.ghostty.org. This once said "fetches nothing", which stopped
+# being true when the vendored core started using them; a warm
+# ZIG_GLOBAL_CACHE_DIR hides it, which is how it went unnoticed.
 
 pkgname=slosh
 pkgver=0.1.10
